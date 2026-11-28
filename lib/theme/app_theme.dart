@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// Palet warna aplikasi yang menyesuaikan Light / Dark Mode.
 class AppColors {
@@ -32,7 +33,7 @@ class AppColors {
     textPrimary: Color(0xFF0F172A),
     textSecondary: Color(0xFF334155),
     textMuted: Color(0xFF64748B),
-    accent: Color(0xFF2563EB),
+    accent: Color(0xFF0284C7),
     shadow: Color(0x0F000000),
   );
 
@@ -44,7 +45,7 @@ class AppColors {
     textPrimary: Color(0xFFF1F5F9),
     textSecondary: Color(0xFFCBD5E1),
     textMuted: Color(0xFF94A3B8),
-    accent: Color(0xFF60A5FA),
+    accent: Color(0xFF38BDF8),
     shadow: Color(0x40000000),
   );
 
@@ -57,6 +58,7 @@ class AppTheme {
   static ThemeData dark() => _build(Brightness.dark, AppColors.dark);
 
   static ThemeData _build(Brightness brightness, AppColors c) {
+    final isDark = brightness == Brightness.dark;
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -70,6 +72,15 @@ class AppTheme {
         foregroundColor: c.textPrimary,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        systemOverlayStyle: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       dialogTheme: DialogThemeData(backgroundColor: c.surface),
       dividerColor: c.border,

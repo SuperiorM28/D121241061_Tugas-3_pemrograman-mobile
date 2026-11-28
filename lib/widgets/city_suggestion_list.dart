@@ -24,26 +24,34 @@ class CitySuggestionList extends StatelessWidget {
     final c = AppColors.of(context);
     final visible = isLoading || suggestions.isNotEmpty || noResult;
 
-    return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
-      alignment: Alignment.topCenter,
-      child: !visible
-          ? const SizedBox(width: double.infinity)
-          : Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(top: 8),
-              decoration: BoxDecoration(
-                color: c.surfaceAlt,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: c.border),
-                boxShadow: [
-                  BoxShadow(color: c.shadow, blurRadius: 16, offset: const Offset(0, 6)),
-                ],
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {},
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        alignment: Alignment.topCenter,
+        child: !visible
+            ? const SizedBox(width: double.infinity)
+            : Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(top: 8),
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: c.border),
+                  boxShadow: [
+                    BoxShadow(
+                      color: c.shadow,
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: _buildContent(context, c),
               ),
-              clipBehavior: Clip.antiAlias,
-              child: _buildContent(context, c),
-            ),
+      ),
     );
   }
 
@@ -59,7 +67,10 @@ class CitySuggestionList extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 2, color: c.accent),
             ),
             const SizedBox(width: 12),
-            Text('Mencari kota...', style: TextStyle(fontSize: 13, color: c.textMuted)),
+            Text(
+              'Mencari kota...',
+              style: TextStyle(fontSize: 13, color: c.textMuted),
+            ),
           ],
         ),
       );
@@ -120,40 +131,46 @@ class _SuggestionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
 
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-        child: Row(
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: c.accent.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: c.accent.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  suggestion.flag,
+                  style: const TextStyle(fontSize: 16),
+                ),
               ),
-              child: Text(suggestion.flag, style: const TextStyle(fontSize: 16)),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _highlightedName(c),
-                  if (suggestion.subtitle.isNotEmpty)
-                    Text(
-                      suggestion.subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11.5, color: c.textMuted),
-                    ),
-                ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _highlightedName(c),
+                    if (suggestion.subtitle.isNotEmpty)
+                      Text(
+                        suggestion.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11.5, color: c.textMuted),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            Icon(Icons.north_west_rounded, size: 16, color: c.textMuted),
-          ],
+              Icon(Icons.north_west_rounded, size: 16, color: c.textMuted),
+            ],
+          ),
         ),
       ),
     );
@@ -162,12 +179,22 @@ class _SuggestionTile extends StatelessWidget {
   /// Menebalkan bagian nama kota yang cocok dengan teks yang diketik.
   Widget _highlightedName(AppColors c) {
     final name = suggestion.name;
-    final idx = name.toLowerCase().indexOf(query.toLowerCase());
+    final cleanQuery = query.split(',').first.trim();
+    final idx = name.toLowerCase().indexOf(cleanQuery.toLowerCase());
     final base = TextStyle(fontSize: 14, color: c.textSecondary);
-    final bold = TextStyle(fontSize: 14, color: c.textPrimary, fontWeight: FontWeight.w800);
+    final bold = TextStyle(
+      fontSize: 14,
+      color: c.textPrimary,
+      fontWeight: FontWeight.w800,
+    );
 
-    if (query.isEmpty || idx < 0) {
-      return Text(name, style: bold, maxLines: 1, overflow: TextOverflow.ellipsis);
+    if (cleanQuery.isEmpty || idx < 0) {
+      return Text(
+        name,
+        style: bold,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
     }
 
     return RichText(
@@ -177,8 +204,11 @@ class _SuggestionTile extends StatelessWidget {
         style: base,
         children: [
           TextSpan(text: name.substring(0, idx)),
-          TextSpan(text: name.substring(idx, idx + query.length), style: bold.copyWith(color: c.accent)),
-          TextSpan(text: name.substring(idx + query.length)),
+          TextSpan(
+            text: name.substring(idx, idx + cleanQuery.length),
+            style: bold.copyWith(color: c.accent),
+          ),
+          TextSpan(text: name.substring(idx + cleanQuery.length)),
         ],
       ),
     );
