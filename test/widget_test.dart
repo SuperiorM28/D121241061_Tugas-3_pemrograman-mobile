@@ -186,6 +186,13 @@ void main() {
         expect(find.text('Baik (Good)'), findsOneWidget);
         expect(find.text('Prakiraan AQI 24 Jam'), findsOneWidget);
         expect(find.text('Detail Parameter Polutan'), findsOneWidget);
+
+        // Uji filter interaktif polutan (Polutan Dominan)
+        await tester.ensureVisible(find.text('Polutan Dominan'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Polutan Dominan'));
+        await tester.pumpAndSettle();
+        expect(find.text('Dominan'), findsOneWidget);
       },
     );
 

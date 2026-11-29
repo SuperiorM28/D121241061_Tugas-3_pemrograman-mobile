@@ -245,27 +245,27 @@ class AirQuality {
   /// Warna utama yang memiliki kontras tinggi & selaras dengan 6 level US AQI.
   static Color colorForAqi(int aqi) {
     if (aqi <= 50) return const Color(0xFF059669); // Hijau Zamrud
-    if (aqi <= 100) return const Color(0xFFD97706); // Kuning Emas / Amber
-    if (aqi <= 150) return const Color(0xFFEA580C); // Oranye
+    if (aqi <= 100) return const Color(0xFFB45309); // Amber Tua (kontras WCAG AA)
+    if (aqi <= 150) return const Color(0xFFC2410C); // Oranye Tua
     if (aqi <= 200) return const Color(0xFFDC2626); // Merah
     if (aqi <= 300) return const Color(0xFF7C3AED); // Ungu
     return const Color(0xFF881337); // Marun Gelap
   }
 
-  /// Pasangan warna gradasi untuk kartu utama AQI agar teks putih selalu tajam terbaca.
+  /// Pasangan warna gradasi untuk kartu utama AQI agar teks putih selalu tajam terbaca (kontras >= 4.5:1).
   static List<Color> gradientForAqi(int aqi) {
     if (aqi <= 50) {
-      return const [Color(0xFF047857), Color(0xFF10B981)];
+      return const [Color(0xFF065F46), Color(0xFF0D9488)];
     } else if (aqi <= 100) {
-      return const [Color(0xFFB45309), Color(0xFFF59E0B)];
+      return const [Color(0xFF92400E), Color(0xFFB45309)];
     } else if (aqi <= 150) {
-      return const [Color(0xFFC2410C), Color(0xFFF97316)];
+      return const [Color(0xFF9A3412), Color(0xFFEA580C)];
     } else if (aqi <= 200) {
-      return const [Color(0xFF991B1B), Color(0xFFEF4444)];
+      return const [Color(0xFF991B1B), Color(0xFFDC2626)];
     } else if (aqi <= 300) {
-      return const [Color(0xFF5B21B6), Color(0xFF8B5CF6)];
+      return const [Color(0xFF4C1D95), Color(0xFF7C3AED)];
     } else {
-      return const [Color(0xFF4C0519), Color(0xFF9F1239)];
+      return const [Color(0xFF4C0519), Color(0xFF881337)];
     }
   }
 

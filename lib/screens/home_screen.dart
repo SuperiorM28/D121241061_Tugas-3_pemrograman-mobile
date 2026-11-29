@@ -42,6 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _noSuggestions = false;
   String _searchQuery = '';
   bool _showSearchDropdown = false;
+  bool _hasSearchFocus = false;
 
   @override
   void initState() {
@@ -51,11 +52,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handleFocusChange() {
-    if (_searchFocusNode.hasFocus && mounted) {
-      setState(() {
+    if (!mounted) return;
+    setState(() {
+      _hasSearchFocus = _searchFocusNode.hasFocus;
+      if (_searchFocusNode.hasFocus) {
         _showSearchDropdown = true;
-      });
-    }
+      }
+    });
   }
 
   @override
@@ -71,6 +74,15 @@ class _HomeScreenState extends State<HomeScreen> {
     // Mencegah unhandled zone error jika Future selesai sebelum frame FutureBuilder dibangun
     future.ignore();
     _airQualityFuture = future;
+  }
+
+  void _dismissSearchOverlay() {
+    _searchFocusNode.unfocus();
+    if (_showSearchDropdown) {
+      setState(() {
+        _showSearchDropdown = false;
+      });
+    }
   }
 
   // 1. Memuat kota terakhir, koordinat, favorit, dan riwayat dari SharedPreferences
@@ -136,7 +148,6 @@ class _HomeScreenState extends State<HomeScreen> {
       try {
         final results = await ApiService.searchCities(q);
         if (!mounted) return;
-        // Pastikan input belum berubah saat response tiba
         if (_searchController.text.trim() != q) return;
         setState(() {
           _suggestions = results;
@@ -240,7 +251,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _deleteHistoryItem(String city) async {
     setState(() {
       _history.removeWhere((item) => item.toLowerCase() == city.toLowerCase());
-      if (_history.isEmpty) {
+      if (_history.isEmpty && _searchQuery.isEmpty) {
         _showSearchDropdown = false;
       }
     });
@@ -250,12 +261,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _clearAllHistory() async {
     setState(() {
       _history.clear();
-      _showSearchDropdown = false;
+      if (_searchQuery.isEmpty) {
+        _showSearchDropdown = false;
+      }
     });
     await StorageService.clearSearchHistory();
   }
 
-  // 3. Refresh data kota saat ini (mengembalikan Future agar RefreshIndicator menunggu selesai)
+  // 3. Refresh data kota saat ini
   Future<void> _refresh() async {
     final loc = _selectedLocation;
     final nextFuture = loc != null
@@ -291,47 +304,80 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  bool get _isDropdownVisible {
+    if (!_showSearchDropdown) return false;
+    if (_searchQuery.isEmpty) return _history.isNotEmpty;
+    return _isSearchingSuggestions ||
+        _suggestions.isNotEmpty ||
+        _noSuggestions;
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final animDuration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 200);
 
     return Scaffold(
       backgroundColor: c.background,
       appBar: AppBar(
-        elevation: 0,
         backgroundColor: c.surface,
-        surfaceTintColor: Colors.transparent,
+        titleSpacing: 16,
         title: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(8),
+              width: 40,
+              height: 40,
               decoration: BoxDecoration(
-                color: c.accent.withValues(alpha: 0.12),
+                gradient: LinearGradient(
+                  colors: [c.accent, c.cta],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
                 borderRadius: BorderRadius.circular(12),
+                boxShadow: [
+                  BoxShadow(
+                    color: c.accent.withValues(alpha: 0.24),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
-              child: Icon(Icons.air_rounded, color: c.accent, size: 24),
+              child: const Icon(
+                Icons.air_rounded,
+                color: Colors.white,
+                size: 22,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     'Air Quality App',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
+                      fontSize: 17.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.3,
                       color: c.textPrimary,
                     ),
                   ),
                   Text(
-                    'Cek Kualitas Udara',
+                    'Pemantau Indeks Kualitas Udara Real-Time',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: c.textMuted),
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w500,
+                      color: c.textMuted,
+                    ),
                   ),
                 ],
               ),
@@ -343,66 +389,69 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: isDark ? 'Mode Terang' : 'Mode Gelap',
             onPressed: () => themeController.toggle(),
             icon: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 300),
+              duration: animDuration,
               transitionBuilder: (child, anim) => RotationTransition(
-                turns: Tween<double>(begin: 0.75, end: 1).animate(anim),
+                turns: Tween<double>(begin: 0.85, end: 1).animate(anim),
                 child: FadeTransition(opacity: anim, child: child),
               ),
               child: Icon(
                 isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
                 key: ValueKey(isDark),
-                color: isDark ? Colors.amber.shade300 : c.textSecondary,
+                color: isDark ? const Color(0xFFFBBF24) : c.textSecondary,
               ),
             ),
           ),
           IconButton(
             tooltip: 'Pengaturan API Key',
-            icon: Icon(Icons.settings_outlined, color: c.textSecondary),
+            icon: Icon(Icons.tune_rounded, color: c.textSecondary),
             onPressed: _showTokenSettingsDialog,
           ),
           IconButton(
-            tooltip: 'Muat Ulang',
+            tooltip: 'Muat Ulang Data',
             icon: Icon(Icons.refresh_rounded, color: c.textSecondary),
             onPressed: _refresh,
           ),
+          const SizedBox(width: 6),
         ],
       ),
-      body: GestureDetector(
-        onTap: () {
-          _searchFocusNode.unfocus();
-          if (_showSearchDropdown) {
-            setState(() {
-              _showSearchDropdown = false;
-            });
-          }
-        },
-        behavior: HitTestBehavior.translucent,
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Bagian Atas: Kolom Pencarian, Dropdown, & Chips Kota Favorit
-              Container(
-                width: double.infinity,
-                color: c.surface,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          // Input Pencarian Kota
-                          Container(
-                            decoration: BoxDecoration(
-                              color: c.surfaceAlt,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(
-                                color: _showSearchDropdown
-                                    ? c.accent.withValues(alpha: 0.45)
-                                    : Colors.transparent,
-                              ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            // Header Pencarian & Chips Favorit (stabil tanpa layout shift)
+            Container(
+              width: double.infinity,
+              color: c.surface,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Kolom Pencarian dengan indikator fokus aksesibel (WCAG AA)
+                        AnimatedContainer(
+                          duration: animDuration,
+                          decoration: BoxDecoration(
+                            color: _hasSearchFocus ? c.surface : c.surfaceAlt,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: _hasSearchFocus ? c.accent : c.border,
+                              width: _hasSearchFocus ? 1.6 : 1.0,
                             ),
+                            boxShadow: _hasSearchFocus
+                                ? [
+                                    BoxShadow(
+                                      color: c.accent.withValues(alpha: 0.16),
+                                      blurRadius: 12,
+                                      spreadRadius: 1,
+                                    ),
+                                  ]
+                                : const [],
+                          ),
+                          child: Semantics(
+                            label: 'Cari nama kota untuk melihat kualitas udara',
+                            textField: true,
                             child: TextField(
                               controller: _searchController,
                               focusNode: _searchFocusNode,
@@ -414,17 +463,21 @@ class _HomeScreenState extends State<HomeScreen> {
                               textInputAction: TextInputAction.search,
                               onChanged: _onSearchChanged,
                               onSubmitted: _searchCity,
-                              style: TextStyle(color: c.textPrimary),
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w500,
+                                color: c.textPrimary,
+                              ),
                               cursorColor: c.accent,
                               decoration: InputDecoration(
-                                hintText: 'Cari nama kota...',
+                                hintText: 'Cari kota atau wilayah (mis. Makassar)...',
                                 hintStyle: TextStyle(
                                   fontSize: 14,
                                   color: c.textMuted,
                                 ),
                                 prefixIcon: Icon(
                                   Icons.search_rounded,
-                                  color: c.textMuted,
+                                  color: _hasSearchFocus ? c.accent : c.textMuted,
                                 ),
                                 suffixIcon: Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -434,7 +487,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                         tooltip: 'Bersihkan teks',
                                         icon: Icon(
                                           Icons.close_rounded,
-                                          size: 18,
+                                          size: 19,
                                           color: c.textMuted,
                                         ),
                                         onPressed: () {
@@ -445,14 +498,26 @@ class _HomeScreenState extends State<HomeScreen> {
                                           });
                                         },
                                       ),
-                                    IconButton(
-                                      tooltip: 'Cari',
-                                      icon: Icon(
-                                        Icons.arrow_forward_rounded,
-                                        color: c.accent,
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: IconButton(
+                                        tooltip: 'Cari kota',
+                                        style: IconButton.styleFrom(
+                                          backgroundColor: c.accent.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(11),
+                                          ),
+                                        ),
+                                        icon: Icon(
+                                          Icons.arrow_forward_rounded,
+                                          size: 19,
+                                          color: c.accent,
+                                        ),
+                                        onPressed: () =>
+                                            _searchCity(_searchController.text),
                                       ),
-                                      onPressed: () =>
-                                          _searchCity(_searchController.text),
                                     ),
                                   ],
                                 ),
@@ -464,215 +529,263 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             ),
                           ),
+                        ),
 
-                          // Baris Chips Kota Favorit (tampil saat dropdown tidak aktif)
-                          if (!_showSearchDropdown &&
-                              _favorites.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              height: 34,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
-                                physics: const BouncingScrollPhysics(),
-                                itemCount: _favorites.length,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 8),
-                                itemBuilder: (context, index) {
-                                  final favCity = _favorites[index];
-                                  final isSelected =
-                                      StorageService.isCityInList([
-                                        _currentCity,
-                                      ], favCity);
-                                  final label = favCity.split(',').first.trim();
+                        // Baris Chips Kota Favorit (target sentuh 42dp + gap 8dp)
+                        if (_favorites.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          SizedBox(
+                            height: 40,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              physics: const BouncingScrollPhysics(),
+                              itemCount: _favorites.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(width: 8),
+                              itemBuilder: (context, index) {
+                                final favCity = _favorites[index];
+                                final isSelected = StorageService.isCityInList(
+                                  [_currentCity],
+                                  favCity,
+                                );
+                                final label = favCity.split(',').first.trim();
 
-                                  return Material(
-                                    color: isSelected
-                                        ? c.accent.withValues(
-                                            alpha: isDark ? 0.22 : 0.12,
-                                          )
-                                        : c.surfaceAlt,
+                                return Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    mouseCursor: SystemMouseCursors.click,
                                     borderRadius: BorderRadius.circular(999),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(999),
-                                      onTap: () => _searchCity(favCity),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          borderRadius: BorderRadius.circular(
-                                            999,
-                                          ),
-                                          border: Border.all(
-                                            color: isSelected
-                                                ? c.accent.withValues(
-                                                    alpha: 0.5,
-                                                  )
-                                                : c.border,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.star_rounded,
-                                              size: 14,
-                                              color: isSelected
-                                                  ? c.accent
-                                                  : Colors.amber.shade600,
-                                            ),
-                                            const SizedBox(width: 5),
-                                            Text(
-                                              label,
-                                              style: TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: isSelected
-                                                    ? FontWeight.bold
-                                                    : FontWeight.w500,
-                                                color: isSelected
-                                                    ? c.accent
-                                                    : c.textSecondary,
-                                              ),
-                                            ),
-                                          ],
+                                    onTap: () => _searchCity(favCity),
+                                    child: AnimatedContainer(
+                                      duration: animDuration,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 14,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: isSelected
+                                            ? c.accent.withValues(
+                                                alpha: isDark ? 0.22 : 0.12,
+                                              )
+                                            : c.surfaceAlt,
+                                        borderRadius: BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: isSelected
+                                              ? c.accent
+                                              : c.border,
+                                          width: isSelected ? 1.3 : 1.0,
                                         ),
                                       ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isSelected
+                                                ? Icons.location_on_rounded
+                                                : Icons.bookmark_rounded,
+                                            size: 15,
+                                            color: isSelected
+                                                ? c.accent
+                                                : c.textMuted,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            label,
+                                            style: TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: isSelected
+                                                  ? FontWeight.w700
+                                                  : FontWeight.w600,
+                                              color: isSelected
+                                                  ? c.accent
+                                                  : c.textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  );
-                                },
-                              ),
+                                  ),
+                                );
+                              },
                             ),
-                          ],
-
-                          // 1. Dropdown Riwayat Pencarian
-                          if (_showSearchDropdown &&
-                              _searchQuery.isEmpty &&
-                              _history.isNotEmpty)
-                            SearchHistoryDropdown(
-                              history: _history,
-                              onSelect: _searchCity,
-                              onDeleteItem: _deleteHistoryItem,
-                              onClearAll: _clearAllHistory,
-                            ),
-
-                          // 2. Daftar Saran Kota (Autocomplete)
-                          if (_showSearchDropdown && _searchQuery.isNotEmpty)
-                            CitySuggestionList(
-                              query: _searchQuery,
-                              suggestions: _suggestions,
-                              isLoading: _isSearchingSuggestions,
-                              noResult: _noSuggestions,
-                              onSelected: _selectSuggestion,
-                            ),
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
                 ),
               ),
-              Divider(height: 1, color: c.border),
+            ),
+            Divider(height: 1, color: c.border),
 
-              // Konten Utama: FutureBuilder Menangani State Loading, Error, dan Success
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 760),
-                    child: !_isInit || _airQualityFuture == null
-                        ? LoadingStateWidget(cityName: _currentCity)
-                        : FutureBuilder<AirQuality>(
-                            future: _airQualityFuture,
-                            builder: (context, snapshot) {
-                              // 1. STATE LOADING
-                              if (snapshot.connectionState ==
-                                  ConnectionState.waiting) {
-                                return LoadingStateWidget(
-                                  cityName: _currentCity,
-                                );
-                              }
+            // Area Konten Utama + Floating Search Overlay (tanpa menggeser konten)
+            Expanded(
+              child: Stack(
+                children: [
+                  // 1. Konten Dashboard Utama
+                  Positioned.fill(
+                    child: GestureDetector(
+                      onTap: _dismissSearchOverlay,
+                      behavior: HitTestBehavior.translucent,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 760),
+                          child: !_isInit || _airQualityFuture == null
+                              ? LoadingStateWidget(cityName: _currentCity)
+                              : FutureBuilder<AirQuality>(
+                                  future: _airQualityFuture,
+                                  builder: (context, snapshot) {
+                                    // 1. STATE LOADING
+                                    if (snapshot.connectionState ==
+                                        ConnectionState.waiting) {
+                                      return LoadingStateWidget(
+                                        cityName: _currentCity,
+                                      );
+                                    }
 
-                              // 2. STATE ERROR
-                              if (snapshot.hasError) {
-                                final errorMsg = snapshot.error
-                                    .toString()
-                                    .replaceFirst('Exception: ', '');
-                                return RefreshIndicator(
-                                  onRefresh: _refresh,
-                                  child: SingleChildScrollView(
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(),
-                                    child: ErrorStateWidget(
-                                      errorMessage: errorMsg,
-                                      onRetry: _refresh,
-                                      onSelectSuggestedCity: _searchCity,
-                                    ),
-                                  ),
-                                );
-                              }
-
-                              // 3. STATE SUCCESS
-                              if (snapshot.hasData && snapshot.data != null) {
-                                final airQuality = snapshot.data!;
-                                final isFav = StorageService.isCityInList(
-                                  _favorites,
-                                  airQuality.cityName,
-                                );
-
-                                return RefreshIndicator(
-                                  onRefresh: _refresh,
-                                  child: SingleChildScrollView(
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(),
-                                    padding: const EdgeInsets.all(16),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        // Kartu AQI Utama + Cuaca + Spektrum + Tombol Favorit
-                                        AqiCard(
-                                          airQuality: airQuality,
-                                          isFavorite: isFav,
-                                          onToggleFavorite: () =>
-                                              _toggleFavorite(
-                                                airQuality.cityName,
-                                              ),
-                                        ),
-                                        const SizedBox(height: 16),
-
-                                        // Prakiraan AQI 24 Jam ke Depan (bila tersedia)
-                                        if (airQuality
-                                            .hourlyForecast
-                                            .isNotEmpty) ...[
-                                          HourlyForecastCard(
-                                            forecast: airQuality.hourlyForecast,
+                                    // 2. STATE ERROR
+                                    if (snapshot.hasError) {
+                                      final errorMsg = snapshot.error
+                                          .toString()
+                                          .replaceFirst('Exception: ', '');
+                                      return RefreshIndicator(
+                                        color: c.accent,
+                                        onRefresh: _refresh,
+                                        child: SingleChildScrollView(
+                                          physics:
+                                              const AlwaysScrollableScrollPhysics(),
+                                          child: ErrorStateWidget(
+                                            errorMessage: errorMsg,
+                                            onRetry: _refresh,
+                                            onSelectSuggestedCity: _searchCity,
                                           ),
-                                          const SizedBox(height: 16),
-                                        ],
-
-                                        // Rekomendasi Kesehatan & Panduan Skala AQI
-                                        HealthAdviceCard(
-                                          airQuality: airQuality,
                                         ),
-                                        const SizedBox(height: 20),
+                                      );
+                                    }
 
-                                        // Grid Parameter Polutan Interaktif
-                                        PollutantGrid(airQuality: airQuality),
-                                        const SizedBox(height: 24),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              }
+                                    // 3. STATE SUCCESS
+                                    if (snapshot.hasData &&
+                                        snapshot.data != null) {
+                                      final airQuality = snapshot.data!;
+                                      final isFav = StorageService.isCityInList(
+                                        _favorites,
+                                        airQuality.cityName,
+                                      );
 
-                              return const Center(
-                                child: Text('Tidak ada data kualitas udara.'),
-                              );
-                            },
-                          ),
+                                      return RefreshIndicator(
+                                        color: c.accent,
+                                        onRefresh: _refresh,
+                                        child: SingleChildScrollView(
+                                          physics:
+                                              const AlwaysScrollableScrollPhysics(),
+                                          padding: const EdgeInsets.fromLTRB(
+                                            16,
+                                            16,
+                                            16,
+                                            28,
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              // Kartu AQI Utama + Cuaca + Spektrum + Favorit
+                                              AqiCard(
+                                                airQuality: airQuality,
+                                                isFavorite: isFav,
+                                                onToggleFavorite: () =>
+                                                    _toggleFavorite(
+                                                      airQuality.cityName,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 16),
+
+                                              // Prakiraan AQI 24 Jam Interaktif
+                                              if (airQuality
+                                                  .hourlyForecast
+                                                  .isNotEmpty) ...[
+                                                HourlyForecastCard(
+                                                  forecast:
+                                                      airQuality.hourlyForecast,
+                                                ),
+                                                const SizedBox(height: 16),
+                                              ],
+
+                                              // Rekomendasi Kesehatan & Panduan Skala AQI
+                                              HealthAdviceCard(
+                                                airQuality: airQuality,
+                                              ),
+                                              const SizedBox(height: 20),
+
+                                              // Grid Parameter Polutan Interaktif
+                                              PollutantGrid(
+                                                airQuality: airQuality,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
+
+                                    return Center(
+                                      child: Text(
+                                        'Tidak ada data kualitas udara.',
+                                        style: TextStyle(color: c.textSecondary),
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
+
+                  // 2. Backdrop Scrim saat Dropdown Pencarian Aktif
+                  if (_isDropdownVisible)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        onTap: _dismissSearchOverlay,
+                        behavior: HitTestBehavior.opaque,
+                        child: ColoredBox(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.42 : 0.16,
+                          ),
+                        ),
+                      ),
+                    ),
+
+                  // 3. Floating Dropdown Riwayat / Saran Kota (Zero Layout Shift)
+                  if (_isDropdownVisible)
+                    Positioned(
+                      top: 8,
+                      left: 0,
+                      right: 0,
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 760),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            child: _searchQuery.isEmpty
+                                ? SearchHistoryDropdown(
+                                    history: _history,
+                                    onSelect: _searchCity,
+                                    onDeleteItem: _deleteHistoryItem,
+                                    onClearAll: _clearAllHistory,
+                                  )
+                                : CitySuggestionList(
+                                    query: _searchQuery,
+                                    suggestions: _suggestions,
+                                    isLoading: _isSearchingSuggestions,
+                                    noResult: _noSuggestions,
+                                    onSelected: _selectSuggestion,
+                                    onQuickSearch: _searchCity,
+                                  ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -713,70 +826,141 @@ class _TokenSettingsDialogState extends State<_TokenSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final c = AppColors.of(context);
+    final hasCustom = _controller.text.trim().isNotEmpty &&
+        _controller.text.trim() != ApiService.defaultWaqiToken;
+
     return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       title: Row(
         children: [
-          Icon(Icons.vpn_key_rounded, color: c.accent),
-          const SizedBox(width: 8),
-          const Expanded(
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: c.accent.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.vpn_key_rounded, color: c.accent, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
             child: Text(
-              'Pengaturan API WAQI',
-              style: TextStyle(fontSize: 17.5, fontWeight: FontWeight.bold),
-            ),
-          ),
-        ],
-      ),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Secara bawaan aplikasi menggunakan Open-Meteo REST API tanpa memerlukan kunci. '
-            'Jika Anda memiliki token pribadi dari aqicn.org, masukkan di bawah ini.',
-            style: TextStyle(fontSize: 13, height: 1.4, color: c.textSecondary),
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _controller,
-            obscureText: _obscure && _controller.text.isNotEmpty,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Kosongkan untuk mode publik otomatis',
-              labelText: 'WAQI API Token (Opsional)',
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+              'Sumber Data & API',
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+                color: c.textPrimary,
               ),
-              isDense: true,
-              suffixIcon: _controller.text.isEmpty
-                  ? null
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          tooltip: _obscure ? 'Tampilkan' : 'Sembunyikan',
-                          icon: Icon(
-                            _obscure
-                                ? Icons.visibility_outlined
-                                : Icons.visibility_off_outlined,
-                            size: 18,
-                          ),
-                          onPressed: () => setState(() => _obscure = !_obscure),
-                        ),
-                        IconButton(
-                          tooltip: 'Kosongkan',
-                          icon: const Icon(Icons.clear_rounded, size: 18),
-                          onPressed: () => setState(() => _controller.clear()),
-                        ),
-                      ],
-                    ),
             ),
           ),
         ],
       ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: (hasCustom ? c.accent : c.cta).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_rounded,
+                    size: 15,
+                    color: hasCustom ? c.accent : c.cta,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      hasCustom
+                          ? 'Mode Aktif: Stasiun WAQI + Prakiraan Open-Meteo'
+                          : 'Mode Aktif: Open-Meteo Publik (Tanpa Kunci)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: hasCustom ? c.accent : c.cta,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Aplikasi sudah siap digunakan langsung melalui Open-Meteo REST API. '
+              'Opsional: masukkan token pribadi dari aqicn.org bila ingin memprioritaskan sensor stasiun WAQI.',
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.45,
+                color: c.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _controller,
+              obscureText: _obscure && _controller.text.isNotEmpty,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Kosongkan untuk mode otomatis',
+                labelText: 'WAQI API Token (Opsional)',
+                filled: true,
+                fillColor: c.surfaceAlt,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: c.border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: c.border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: c.accent, width: 1.6),
+                ),
+                suffixIcon: _controller.text.isEmpty
+                    ? null
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: _obscure ? 'Tampilkan' : 'Sembunyikan',
+                            icon: Icon(
+                              _obscure
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 18,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscure = !_obscure),
+                          ),
+                          IconButton(
+                            tooltip: 'Kosongkan',
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () =>
+                                setState(() => _controller.clear()),
+                          ),
+                        ],
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
+          style: TextButton.styleFrom(
+            foregroundColor: c.textSecondary,
+            minimumSize: const Size(84, 44),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
           child: const Text('Batal'),
         ),
         ElevatedButton(
@@ -784,11 +968,16 @@ class _TokenSettingsDialogState extends State<_TokenSettingsDialog> {
           style: ElevatedButton.styleFrom(
             backgroundColor: c.accent,
             foregroundColor: Colors.white,
+            elevation: 0,
+            minimumSize: const Size(104, 44),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
-          child: const Text('Simpan'),
+          child: const Text(
+            'Simpan',
+            style: TextStyle(fontWeight: FontWeight.w700),
+          ),
         ),
       ],
     );
